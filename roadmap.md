@@ -1,4 +1,5 @@
 # Sistema de voluntariado
+
 - [x] Estruturar dados persistentes e segurança por usuário.
 - [x] Criar dashboard, voluntários, atividades, inscrições e relatórios.
 - [x] Preparar eventos de inscrições para integração com Make.

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -12,10 +12,10 @@ import {
   ArrowUpRight,
   LogOut,
   ShieldCheck,
-  Search,
 } from "lucide-react";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { lovable } from "@/integrations/lovable";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,7 @@ import { useWorkspace } from "@/app/providers/workspace-provider";
 import { RecordForm } from "@/features/records/components/record-form";
 import { toast } from "sonner";
 import { NotificationBell } from "@/components/layout/notification-bell";
+
 const nav = [
   { name: "Dashboard", to: "/" as const, icon: LayoutDashboard },
   { name: "Voluntários", to: "/voluntarios" as const, icon: Users },
@@ -35,10 +36,52 @@ const nav = [
   { name: "Inscrições", to: "/inscricoes" as const, icon: ClipboardList },
   { name: "Relatórios", to: "/relatorios" as const, icon: ChartNoAxesCombined },
 ];
+
 export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  async function handleEmailAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setAuthError("");
+    try {
+      if (mode === "signin") {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        toast.success("Acesso realizado com sucesso.");
+        onClose();
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        if (data.session) {
+          toast.success("Conta criada e conectada com sucesso.");
+          onClose();
+        } else {
+          toast.success("Conta criada! Verifique seu e-mail ou faça login.");
+          setMode("signin");
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Não foi possível autenticar.";
+      setAuthError(
+        msg.includes("Invalid login credentials")
+          ? "E-mail ou senha incorretos."
+          : msg.includes("already registered")
+            ? "Este e-mail já possui cadastro. Faça login."
+            : msg,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function login(provider: "google" | "lovable") {
     setBusy(true);
+    setAuthError("");
     try {
       const result = await lovable.auth.signInWithOAuth(provider, {
         redirect_uri: window.location.origin,
@@ -46,11 +89,12 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
       if (result.error) throw result.error;
       if (!result.redirected) onClose();
     } catch {
-      toast.error("Não foi possível entrar. Tente novamente.");
+      toast.error("Login social indisponível neste domínio. Use e-mail e senha acima.");
     } finally {
       setBusy(false);
     }
   }
+
   return (
     <Dialog
       open={open}
@@ -63,12 +107,77 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
           <div className="brand-mark mb-4">
             <HeartHandshake />
           </div>
-          <DialogTitle>Entre no Conecta Voluntários</DialogTitle>
-          <DialogDescription>Acesse sua conta para gerenciar os seus registros.</DialogDescription>
+          <DialogTitle>
+            {mode === "signin"
+              ? "Entre no Conecta Voluntários"
+              : "Criar conta no Conecta Voluntários"}
+          </DialogTitle>
+          <DialogDescription>
+            Acesse sua conta para cadastrar e gerenciar voluntários, atividades e inscrições.
+          </DialogDescription>
         </DialogHeader>
+
+        <form onSubmit={handleEmailAuth} className="space-y-3">
+          <label className="field-label">
+            E-mail
+            <input
+              className="field-input"
+              type="email"
+              required
+              placeholder="coordenacao@organizacao.org"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="field-label">
+            Senha
+            <input
+              className="field-input"
+              type="password"
+              required
+              minLength={6}
+              placeholder="Mínimo 6 caracteres"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {authError && (
+            <p role="alert" className="text-xs text-destructive">
+              {authError}
+            </p>
+          )}
+          <Button type="submit" className="h-10 w-full" disabled={busy}>
+            {busy
+              ? "Processando..."
+              : mode === "signin"
+                ? "Entrar com E-mail"
+                : "Criar conta e entrar"}
+          </Button>
+          <div className="text-center">
+            <button
+              type="button"
+              className="text-xs text-primary hover:underline"
+              onClick={() => {
+                setMode(mode === "signin" ? "signup" : "signin");
+                setAuthError("");
+              }}
+            >
+              {mode === "signin"
+                ? "Ainda não tem conta? Cadastre-se aqui"
+                : "Já possui conta? Fazer login"}
+            </button>
+          </div>
+        </form>
+
+        <div className="relative my-1 flex items-center justify-center">
+          <span className="border-t border-border w-full" />
+          <span className="bg-background px-2 text-[10px] uppercase text-muted-foreground">ou</span>
+          <span className="border-t border-border w-full" />
+        </div>
+
         <Button
           variant="outline"
-          className="h-11 w-full"
+          className="h-10 w-full"
           disabled={busy}
           onClick={() => login("google")}
         >
@@ -94,7 +203,7 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
         </Button>
         <Button
           variant="outline"
-          className="h-11 w-full"
+          className="h-10 w-full"
           disabled={busy}
           onClick={() => login("lovable")}
         >
@@ -105,6 +214,7 @@ export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => 
     </Dialog>
   );
 }
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [login, setLogin] = useState(false);
@@ -246,8 +356,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {children}
         </main>
-        <footer className="flex flex-wrap justify-between gap-3 border-t border-border px-9 py-5 text-[10px] text-muted-foreground">
-          <span>Conecta Voluntários · Pessoas conectadas, impacto ampliado.</span>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-9 py-5 text-[11px] text-muted-foreground">
+          <span>
+            Conecta Voluntários · Desafio 3 (Tecnologia para o Impacto Social) — Desenvolvido por{" "}
+            <strong className="font-semibold text-foreground">Ryan Rodrigues</strong>
+          </span>
           <span className="flex items-center gap-1">
             <ShieldCheck size={12} />
             Seus dados, protegidos.

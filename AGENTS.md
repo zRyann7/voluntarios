@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,9 +28,11 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Application architecture
+
 - Public management routes share WorkspaceProvider and AppShell; signed-out visitors see explicitly labeled database examples, and mutations require verified Cloud sessions to keep personal data private.
 - Validate mutations with shared Zod schemas on the browser and server, and scope all operational records to their owner through RLS and composite relationships to prevent cross-account associations.
 - Keep example data in a separate read-only table; never import examples into operational tables or total them with real records.

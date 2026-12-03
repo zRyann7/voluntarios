@@ -25,6 +25,7 @@ export const getExamples = createServerFn({ method: "GET" }).handler(async () =>
   if (error) throw new Error("Não foi possível carregar os exemplos.");
   return datasetSchema.parse(data.data);
 });
+
 export const getWorkspace = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ page: z.number().int().min(0).max(10000).default(0) }))
@@ -85,11 +86,32 @@ export const getWorkspace = createServerFn({ method: "POST" })
       pendingEvents: events.count ?? 0,
     };
   });
+
 export const saveRecord = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(saveSchema)
   .handler(async ({ context, data }) => {
     const db = context.supabase;
+
+    if (data.kind === "enrollments" && data.values.status !== "Cancelada") {
+      const [{ data: activity, error: actErr }, { count, error: cntErr }] = await Promise.all([
+        db.from("activities").select("capacity").eq("id", data.values.activity_id).single(),
+        db
+          .from("enrollments")
+          .select("id", { count: "exact", head: true })
+          .eq("activity_id", data.values.activity_id)
+          .neq("status", "Cancelada")
+          .neq("id", data.id ?? "00000000-0000-0000-0000-000000000000"),
+      ]);
+
+      if (actErr || cntErr || !activity) {
+        throw new Error("Não foi possível verificar as vagas da atividade.");
+      }
+      if ((count ?? 0) >= activity.capacity) {
+        throw new Error("Esta atividade já atingiu o limite máximo de vagas.");
+      }
+    }
+
     const query =
       data.kind === "volunteers"
         ? data.id
@@ -111,6 +133,7 @@ export const saveRecord = createServerFn({ method: "POST" })
       );
     return { id: record.id };
   });
+
 export const deleteRecord = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(deleteSchema)
@@ -119,6 +142,7 @@ export const deleteRecord = createServerFn({ method: "POST" })
     if (error) throw new Error("Não foi possível excluir este registro.");
     return { ok: true };
   });
+
 export const getOptions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ term: z.string().trim().max(100).default("") }))
@@ -141,6 +165,7 @@ export const getOptions = createServerFn({ method: "POST" })
     if (v.error || a.error) throw new Error("Não foi possível carregar as opções.");
     return { volunteers: v.data ?? [], activities: a.data ?? [] };
   });
+
 export const getNotifications = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -158,6 +183,7 @@ export const getNotifications = createServerFn({ method: "POST" })
     if (list.error || unread.error) throw new Error("Não foi possível carregar as notificações.");
     return { items: list.data ?? [], unread: unread.count ?? 0 };
   });
+
 export const markNotificationsRead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
